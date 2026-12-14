@@ -423,6 +423,7 @@ export async function apply(ctx, config = {}) {
     const dispose = ctx.webServer.register({
       kind: 'prefix',
       path: EXECUTION_PREFIX,
+      auth: 'anonymous',
       handler: (req, res) => handler(req, res),
     });
     ctx.effect(() => dispose);

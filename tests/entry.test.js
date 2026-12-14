@@ -143,6 +143,7 @@ async function applyWithRealRuntime(options = {}) {
   const effects = [];
   const disposeFns = [];
   const routes = new Map();
+  const webRegistrations = [];
 
   const ctx = {
     logger: { info() {}, warn() {}, debug() {}, error() {} },
@@ -184,7 +185,14 @@ async function applyWithRealRuntime(options = {}) {
     agents: { create: async () => ({}) },
     sessions: {},
     tools: {},
-    webServer: { host: '127.0.0.1', port: 3210, register: () => () => {} },
+    webServer: {
+      host: '127.0.0.1',
+      port: 3210,
+      register(route) {
+        webRegistrations.push(route);
+        return () => {};
+      },
+    },
     connection: {
       fetch: {
         register(route) {
@@ -208,7 +216,7 @@ async function applyWithRealRuntime(options = {}) {
     restoreHomes();
   }
 
-  return { published, llm: ctx.llm, routes, directory, ctx, effects };
+  return { published, llm: ctx.llm, routes, directory, ctx, effects, webRegistrations };
 }
 
 /**
@@ -409,6 +417,20 @@ test('the plugin publishes its active loopback port for the standalone MCP clien
     assert.equal(endpoint.host, '127.0.0.1');
     assert.equal(endpoint.port, 3210);
     assert.equal(endpoint.processId, process.pid);
+  } finally {
+    await cleanup(directory);
+  }
+});
+
+test('the loopback execution plane registers as an anonymous route', async () => {
+  const { cleanup } = await import('./helpers/fakes.js');
+  const { EXECUTION_PREFIX } = await import('../src/http/execution-plane.js');
+  const { directory, webRegistrations } = await applyWithRealRuntime();
+  try {
+    const route = webRegistrations.find((candidate) => candidate.path === EXECUTION_PREFIX);
+    assert.ok(route, 'the execution plane must register a route');
+    assert.equal(route.kind, 'prefix');
+    assert.equal(route.auth, 'anonymous');
   } finally {
     await cleanup(directory);
   }
